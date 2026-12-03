@@ -4,6 +4,8 @@ require('dotenv').config({
   quiet: true
 });
 
+const connectionLimit = Number(process.env.DB_CONNECTION_LIMIT || 5);
+
 const db = mysql.createPool({
   // Variables personalizadas o variables nativas de Railway
   host:
@@ -31,11 +33,10 @@ const db = mysql.createPool({
 
   // Configuración del pool
   waitForConnections: true,
-  connectionLimit: Number(
-    process.env.DB_CONNECTION_LIMIT || 5
-  ),
+  connectionLimit,
+  // mysql2 only starts idle cleanup when maxIdle is below connectionLimit.
   maxIdle: Number(
-    process.env.DB_MAX_IDLE || 5
+    process.env.DB_MAX_IDLE || (connectionLimit > 1 ? 1 : 0)
   ),
   idleTimeout: 60000,
   queueLimit: 0,

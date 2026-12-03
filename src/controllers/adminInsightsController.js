@@ -33,8 +33,8 @@ function normalizeText(value) {
     .trim();
 }
 
-function significantTokens(value) {
-  return normalizeText(value)
+function significantTokens(normalizedText) {
+  return normalizedText
     .split(' ')
     .filter(token => token.length >= 4 && !STOP_WORDS.has(token));
 }
@@ -51,19 +51,28 @@ function buildDateFilter(column, period, params) {
 }
 
 function matchService(text, services) {
+  return matchPreparedService(text, prepareServices(services));
+}
+
+function prepareServices(services) {
+  return services.map(({ nombre }) => {
+    const normalizedName = normalizeText(nombre);
+    return { nombre, normalizedName, tokens: significantTokens(normalizedName) };
+  });
+}
+
+function matchPreparedService(text, services) {
   const normalizedText = normalizeText(text);
   if (!normalizedText) return null;
 
   let best = null;
   let bestScore = 0;
 
-  for (const service of services) {
-    const normalizedName = normalizeText(service.nombre);
+  for (const { nombre, normalizedName, tokens } of services) {
     if (!normalizedName) continue;
 
-    if (normalizedText.includes(normalizedName)) return service.nombre;
+    if (normalizedText.includes(normalizedName)) return nombre;
 
-    const tokens = significantTokens(service.nombre);
     const score = tokens.reduce(
       (total, token) => total + (normalizedText.includes(token) ? Math.max(token.length, 4) : 0),
       0
@@ -71,7 +80,7 @@ function matchService(text, services) {
 
     if (score > bestScore) {
       bestScore = score;
-      best = service.nombre;
+      best = nombre;
     }
   }
 
@@ -80,9 +89,10 @@ function matchService(text, services) {
 
 function aggregateServiceMentions(rows, services, field) {
   const counts = new Map();
+  const preparedServices = prepareServices(services);
 
   for (const row of rows) {
-    const service = matchService(row[field], services);
+    const service = matchPreparedService(row[field], preparedServices);
     if (!service) continue;
     counts.set(service, (counts.get(service) || 0) + 1);
   }
